@@ -1117,6 +1117,69 @@ class TextAndXMLTestResultTest(absltest.TestCase):
     result2 = xml_reporter._TextAndXMLTestResult(None, None, None, 0, None)
     self.assertIs(type(result1), type(result2))
 
+  def test_explicit_xml_stream_ignores_class_testsuites_properties(self):
+    runner_cls = xml_reporter.TextAndXMLTestRunner
+    with mock.patch.dict(runner_cls._testsuites_properties, {}, clear=True):
+      runner_cls.set_testsuites_property('leaked_prop', '1')
+      runner = runner_cls(
+          xml_stream=self.xml_stream, stream=self.stream, verbosity=0
+      )
+      suite = unittest.TestSuite([MockTest('__main__.MockTest.passing_test')])
+      runner.run(suite)
+
+    xml_str = self.xml_stream.getvalue()
+    self._assert_valid_xml(xml_str)
+    xml = ElementTree.fromstring(xml_str)
+    self.assertEmpty(xml.findall('./properties/property'))
+
+  def test_default_xml_stream_emits_class_testsuites_properties(self):
+    runner_cls = xml_reporter.TextAndXMLTestRunner
+    with (
+        mock.patch.object(runner_cls, '_xml_stream', None),
+        mock.patch.dict(runner_cls._testsuites_properties, {}, clear=True),
+    ):
+      runner_cls.set_default_xml_stream(self.xml_stream)
+      runner_cls.set_testsuites_property('suite_prop', '42')
+      runner = runner_cls(stream=self.stream, verbosity=0)
+      suite = unittest.TestSuite([MockTest('__main__.MockTest.passing_test')])
+      runner.run(suite)
+
+    xml_str = self.xml_stream.getvalue()
+    self._assert_valid_xml(xml_str)
+    xml = ElementTree.fromstring(xml_str)
+    props = [prop.attrib for prop in xml.findall('./properties/property')]
+    self.assertEqual(props, [{'name': 'suite_prop', 'value': '42'}])
+
+  def test_result_copies_testsuites_properties_without_aliasing(self):
+    runner_cls = xml_reporter.TextAndXMLTestRunner
+    with (
+        mock.patch.object(runner_cls, '_xml_stream', None),
+        mock.patch.dict(runner_cls._testsuites_properties, {}, clear=True),
+    ):
+      runner_cls.set_default_xml_stream(self.xml_stream)
+      runner_cls.set_testsuites_property('suite_prop', 'initial')
+      runner = runner_cls(stream=self.stream, verbosity=0)
+      result = runner._makeResult()
+      self.assertIsNot(
+          result.suite._testsuites_properties, runner_cls._testsuites_properties
+      )
+      runner_cls._testsuites_properties['suite_prop'] = 'mutated'
+      runner_cls._testsuites_properties['extra'] = 'leak'
+
+      test = MockTest('__main__.MockTest.passing_test')
+      result.startTestRun()
+      result.startTest(test)
+      result.addSuccess(test)
+      result.stopTest(test)
+      result.stopTestRun()
+      result.printErrors()
+
+    xml_str = self.xml_stream.getvalue()
+    self._assert_valid_xml(xml_str)
+    xml = ElementTree.fromstring(xml_str)
+    props = [prop.attrib for prop in xml.findall('./properties/property')]
+    self.assertEqual(props, [{'name': 'suite_prop', 'value': 'initial'}])
+
   def test_timing_with_time_stub(self):
     """Make sure that timing is correct even if time.time is stubbed out."""
     saved_time = time.time

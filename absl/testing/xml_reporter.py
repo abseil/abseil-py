@@ -378,7 +378,7 @@ class _TextAndXMLTestResult(_pretty_print_reporter.TextTestResult):
     self.pending_test_case_results = {}
     self.suite = self._TEST_SUITE_RESULT_CLASS()
     if testsuites_properties:
-      self.suite._testsuites_properties = testsuites_properties
+      self.suite._testsuites_properties = dict(testsuites_properties)
     self.time_getter = time_getter
 
     # This lock guards any mutations on pending_test_case_results.
@@ -606,8 +606,9 @@ class TextAndXMLTestRunner(unittest.TextTestRunner):
     super().__init__(*args, **kwargs)
     if xml_stream is not None:
       self._xml_stream = xml_stream
-    # else, do not set self._xml_stream to None -- this allows implicit fallback
-    # to the class attribute's value.
+      self._testsuites_properties = {}
+    # else, do not set self._xml_stream or self._testsuites_properties -- this
+    # allows implicit fallback to the class attributes' values.
 
   @classmethod
   def set_default_xml_stream(cls, xml_stream):
