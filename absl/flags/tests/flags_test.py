@@ -290,6 +290,60 @@ class AliasFlagsTest(absltest.TestCase):
     self.assertEqual([0], self.aliased.default)
     self.assertEqual(0, self.alias.present)
 
+  def test_alias_reads_redefined_target(self):
+    self.define_string('aliased', 'old', 'help')
+    self.define_alias('alias', 'aliased')
+    del self.flags.aliased
+    self.define_string('aliased', 'new', 'help')
+
+    self.flags(['./program', '--aliased=parsed'])
+
+    self.assertEqual('parsed', self.alias.value)
+
+  def test_alias_parses_into_redefined_target(self):
+    self.define_string('aliased', 'old', 'help')
+    self.define_alias('alias', 'aliased')
+    del self.flags.aliased
+    self.define_string('aliased', 'new', 'help')
+
+    self.flags(['./program', '--alias=parsed'])
+
+    self.assertEqual('parsed', self.aliased.value)
+    self.assertEqual(1, self.aliased.present)
+
+  def test_alias_assignment_updates_redefined_target(self):
+    self.define_string('aliased', 'old', 'help')
+    self.define_alias('alias', 'aliased')
+    del self.flags.aliased
+    self.define_string('aliased', 'new', 'help')
+    self.flags(['./program'])
+
+    self.flags.alias = 'assigned'
+
+    self.assertEqual('assigned', self.aliased.value)
+
+  def test_alias_of_short_name_reads_redefined_target(self):
+    self.define_string('aliased', 'old', 'help', short_name='a')
+    self.define_alias('alias', 'a')
+    # Deleting the flag by its full name keeps the old flag registered under
+    # the short name.
+    del self.flags.aliased
+    self.define_string('aliased', 'new', 'help')
+
+    self.flags(['./program', '--aliased=parsed'])
+
+    self.assertEqual('parsed', self.alias.value)
+
+  def test_alias_keeps_working_after_target_is_deleted(self):
+    self.define_string('aliased', 'old', 'help')
+    self.define_alias('alias', 'aliased')
+    del self.flags.aliased
+
+    self.flags(['./program', '--alias=parsed'])
+
+    self.assertEqual('parsed', self.alias.value)
+    self.assertEqual({'alias': 'parsed'}, self.flags.flag_values_dict())
+
 
 class FlagsUnitTest(absltest.TestCase):
   """Flags Unit Test."""
@@ -1601,6 +1655,7 @@ class FlagsUnitTest(absltest.TestCase):
       flags.DEFINE_integer(
           name='int_flag', default=3, help='help', required=True, flag_values=fv
       )
+
 
 class MultiNumericalFlagsTest(absltest.TestCase):
 
