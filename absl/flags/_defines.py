@@ -1680,6 +1680,10 @@ def DEFINE_alias(  # pylint: disable=invalid-name
 ) -> _flagvalues.FlagHolder[Any]:
   """Defines an alias flag for an existing one.
 
+  The alias reads, writes and parses the flag that is registered under the
+  original flag's name at the time of each access. It therefore keeps working
+  when the original flag is deleted and defined again under the same name.
+
   Args:
     name: str, the flag name.
     original_name: str, the original flag name.
@@ -1698,12 +1702,23 @@ def DEFINE_alias(  # pylint: disable=invalid-name
   if original_name not in flag_values:
     raise _exceptions.UnrecognizedFlagError(original_name)
   flag = flag_values[original_name]
+  # original_name may be a short name, which is not registered again when the
+  # flag is redefined, so the target is always looked up by its full name.
+  target_name = flag.name
+
+  def get_target() -> _flag.Flag:
+    """Returns the flag that is currently registered as target_name."""
+    if target_name in flag_values:
+      return flag_values[target_name]
+    # The target was deleted. The alias is still registered, so it keeps using
+    # the flag it was defined for instead of failing on every access.
+    return flag
 
   class _FlagAlias(_flag.Flag):
     """Overrides Flag class so alias value is copy of original flag value."""
 
     def parse(self, argument):
-      flag.parse(argument)
+      get_target().parse(argument)
       self.present += 1
 
     def _parse_from_default(self, value):
@@ -1716,11 +1731,11 @@ def DEFINE_alias(  # pylint: disable=invalid-name
 
     @property
     def value(self):
-      return flag.value
+      return get_target().value
 
     @value.setter
     def value(self, value):
-      flag.value = value
+      get_target().value = value
 
   help_msg = f'Alias for --{flag.name}.'
   # If alias_name has been used, flags.DuplicatedFlag will be raised.
