@@ -1487,6 +1487,27 @@ test case
     self.assertContainsSubsequence(['foo', 'bar', 'blorp'], [])
     self.assertContainsSubsequence([], [])
 
+  @parameterized.named_parameters(
+      ('empty_container', [], [None]),
+      ('missing', [1, 2], [None]),
+      ('out_of_order', [None, 1], [1, None]),
+      ('repeated', [None], [None, None]),
+  )
+  def test_assert_contains_subsequence_with_missing_none(
+      self, container, subsequence
+  ):
+    with self.assertRaisesWithLiteralMatch(
+        AssertionError,
+        f'{subsequence} not a subsequence of {container}. '
+        'First non-matching element: None : custom message',
+    ):
+      self.assertContainsSubsequence(container, subsequence, msg='custom message')
+
+  def test_assert_contains_subsequence_with_matching_none(self):
+    self.assertContainsSubsequence([None, 1], [None])
+    self.assertContainsSubsequence([1, None, 2], [1, None, 2])
+    self.assertContainsSubsequence([None, 1, None], [None, None])
+
   def test_assert_contains_subsequence_with_empty_container(self):
     with self.assertRaises(AssertionError):
       self.assertContainsSubsequence([], [1])

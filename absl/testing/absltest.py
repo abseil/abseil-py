@@ -1595,23 +1595,18 @@ class TestCase(unittest.TestCase):
       subsequence: the list we hope will be a subsequence of container.
       msg: Optional message to report on failure.
     """
-    first_nonmatching = None
     reversed_container = list(reversed(container))
     subsequence = list(subsequence)
 
     for e in subsequence:
       if e not in reversed_container:
-        first_nonmatching = e
-        break
+        self.fail(
+            f'{subsequence} not a subsequence of {container}. '
+            f'First non-matching element: {e}',
+            msg,
+        )
       while e != reversed_container.pop():
         pass
-
-    if first_nonmatching is not None:
-      self.fail(
-          f'{subsequence} not a subsequence of {container}. '
-          f'First non-matching element: {first_nonmatching}',
-          msg,
-      )
 
   def assertContainsExactSubsequence(self, container, subsequence, msg=None):
     """Asserts that "container" contains "subsequence" as an exact subsequence.
