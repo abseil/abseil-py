@@ -2289,6 +2289,33 @@ class LoadFromFlagFileTest(absltest.TestCase):
         argv[1:], force_gnu=force_gnu
     )
 
+  def test_flagfile_round_trip_with_explicit_encoding(self):
+    cases = [('utf-8', '\u4e16\u754c'), ('cp1252', 'caf\u00e9')]
+    for encoding, message in cases:
+      with (
+          self.subTest(encoding=encoding),
+          tempfile.TemporaryDirectory() as directory,
+      ):
+        flag_values = flags.FlagValues(flagfile_encoding=encoding)
+        flags.DEFINE_string('message', '', 'Message.', flag_values=flag_values)
+        flag_values(['program', f'--message={message}'])
+
+        inner = os.path.join(directory, 'inner.flags')
+        with open(inner, 'w', encoding=encoding) as flagfile:
+          flagfile.write(f'--message={message} first\n')
+        flag_values.append_flags_into_file(inner)
+        with open(inner, encoding=encoding) as flagfile:
+          self.assertEqual(
+              flagfile.read(), f'--message={message} first\n--message={message}\n'
+          )
+
+        outer = os.path.join(directory, 'outer.flags')
+        with open(outer, 'w', encoding=encoding) as flagfile:
+          flagfile.write(f'--flagfile={inner}\n')
+        flag_values.unparse_flags()
+        flag_values(['program', f'--flagfile={outer}'])
+        self.assertEqual(flag_values.message, message)
+
   #### Flagfile Unit Tests ####
   def test_method_flagfiles_1(self):
     """Test trivial case with no flagfile based options."""
