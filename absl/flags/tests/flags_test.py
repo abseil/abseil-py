@@ -14,6 +14,7 @@
 """Tests for absl.flags used as a package."""
 
 import contextlib
+import copy
 import enum
 import importlib
 import io
@@ -289,6 +290,113 @@ class AliasFlagsTest(absltest.TestCase):
     self.assertEqual([0], self.aliased.value)
     self.assertEqual([0], self.aliased.default)
     self.assertEqual(0, self.alias.present)
+
+  def test_alias_reads_redefined_target(self):
+    self.define_string('aliased', 'old', 'help')
+    self.define_alias('alias', 'aliased')
+    del self.flags.aliased
+    self.define_string('aliased', 'new', 'help')
+
+    self.flags(['./program', '--aliased=parsed'])
+
+    self.assertEqual(self.alias.value, 'parsed')
+
+  def test_alias_parses_into_redefined_target(self):
+    self.define_string('aliased', 'old', 'help')
+    self.define_alias('alias', 'aliased')
+    del self.flags.aliased
+    self.define_string('aliased', 'new', 'help')
+
+    self.flags(['./program', '--alias=parsed'])
+
+    self.assertEqual(self.aliased.value, 'parsed')
+    self.assertEqual(self.aliased.present, 1)
+
+  def test_alias_assignment_updates_redefined_target(self):
+    self.define_string('aliased', 'old', 'help')
+    self.define_alias('alias', 'aliased')
+    del self.flags.aliased
+    self.define_string('aliased', 'new', 'help')
+    self.flags(['./program'])
+
+    self.flags.alias = 'assigned'
+
+    self.assertEqual(self.aliased.value, 'assigned')
+
+  def test_alias_of_short_name_reads_redefined_target(self):
+    self.define_string('aliased', 'old', 'help', short_name='a')
+    self.define_alias('alias', 'a')
+    # Deleting the flag by its full name keeps the old flag registered under
+    # the short name.
+    del self.flags.aliased
+    self.define_string('aliased', 'new', 'help')
+
+    self.flags(['./program', '--aliased=parsed'])
+
+    self.assertEqual(self.alias.value, 'parsed')
+
+  def test_alias_keeps_working_after_target_is_deleted(self):
+    self.define_string('aliased', 'old', 'help')
+    self.define_alias('alias', 'aliased')
+    del self.flags.aliased
+
+    self.flags(['./program', '--alias=parsed'])
+
+    self.assertEqual(self.alias.value, 'parsed')
+    self.assertEqual(self.flags.flag_values_dict(), {'alias': 'parsed'})
+
+  def test_alias_unparse_resets_redefined_target_to_its_default(self):
+    self.define_string('aliased', 'old', 'help')
+    self.define_alias('alias', 'aliased')
+    del self.flags.aliased
+    self.define_string('aliased', 'new', 'help')
+    self.flags(['./program', '--aliased=parsed'])
+
+    self.alias.unparse()
+
+    self.assertEqual(self.aliased.value, 'new')
+
+  def test_override_value_of_alias_uses_parser_of_redefined_target(self):
+    self.define_string('aliased', 'old', 'help')
+    alias_holder = flags.DEFINE_alias(
+        'alias', 'aliased', flag_values=self.flags
+    )
+    del self.flags.aliased
+    self.define_integer('aliased', 1, 'help')
+    self.flags(['./program'])
+
+    with self.assertRaises(flags.IllegalFlagValueError):
+      flags.override_value(alias_holder, 'not a number')
+
+  def test_alias_registered_under_name_of_its_target_can_be_read(self):
+    self.define_string('aliased', 'value', 'help', short_name='a')
+    # The flag stays registered under its short name.
+    del self.flags.aliased
+    self.define_alias('aliased', 'a')
+    self.flags(['./program'])
+
+    self.assertEqual(self.flags.aliased, 'value')
+
+  def test_aliases_that_refer_to_each_other_can_be_read(self):
+    self.define_string('aliased', 'value', 'help')
+    self.define_alias('alias', 'aliased')
+    del self.flags.aliased
+    self.define_alias('aliased', 'alias')
+    self.flags(['./program'])
+
+    self.assertEqual(self.flags.aliased, 'value')
+
+  def test_deep_copied_alias_does_not_write_to_redefined_target(self):
+    self.define_string('aliased', 'old', 'help')
+    self.define_alias('alias', 'aliased')
+    del self.flags.aliased
+    self.define_string('aliased', 'new', 'help')
+    self.flags(['./program'])
+    copied_flags = copy.deepcopy(self.flags)
+
+    copied_flags.alias = 'assigned'
+
+    self.assertEqual(self.aliased.value, 'new')
 
 
 class FlagsUnitTest(absltest.TestCase):
@@ -1601,6 +1709,7 @@ class FlagsUnitTest(absltest.TestCase):
       flags.DEFINE_integer(
           name='int_flag', default=3, help='help', required=True, flag_values=fv
       )
+
 
 class MultiNumericalFlagsTest(absltest.TestCase):
 
