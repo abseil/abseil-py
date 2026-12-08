@@ -578,6 +578,17 @@ def log_every_n_seconds(
 def log_first_n(level, msg, n, *args, use_call_stack=False, **kwargs):
   """Logs ``msg % args`` at level ``level`` only first ``n`` times.
 
+  Counts calls from the same call site (file and line), not occurrences of a
+  particular message. Changing ``msg`` or ``args`` does not reset the count.
+  For example, this logs only ``'Processing first'``::
+
+    for item in ['first', 'second']:
+      logging.log_first_n(logging.INFO, 'Processing %s', 1, item)
+
+  Calls from different lines have separate counts. With ``use_call_stack=True``,
+  the count also depends on the call stack, so a shared logging helper can have
+  separate counts for its callers.
+
   Not threadsafe.
 
   Args:
