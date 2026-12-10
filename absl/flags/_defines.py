@@ -56,6 +56,29 @@ def _register_bounds_validator_if_needed(parser, name, flag_values):
     _validators.register_validator(name, checker, flag_values=flag_values)
 
 
+
+def _register_multi_bounds_validator_if_needed(parser, name, flag_values):
+  """Enforces lower and upper bounds for multi numeric flags.
+
+  Mirrors _register_bounds_validator_if_needed for the multi case: the
+  flag's value is a list, and every element must lie within the parser's
+  documented bounds. Registered so the bound is enforced not only when a
+  value is parsed from the command line (NumericParser.parse) but also
+  when a value is assigned programmatically, exactly as for scalar
+  numeric flags.
+  """
+  if parser.lower_bound is not None or parser.upper_bound is not None:
+
+    def checker(value):
+      if value is not None:
+        for element in value:
+          if parser.is_outside_bounds(element):
+            message = f'{element} is not {parser.syntactic_help}'
+            raise _exceptions.ValidationError(message)
+      return True
+
+    _validators.register_validator(name, checker, flag_values=flag_values)
+
 @overload
 def DEFINE(  # pylint: disable=invalid-name
     parser: _argument_parser.ArgumentParser[_T],
@@ -1338,7 +1361,7 @@ def DEFINE_multi_integer(  # pylint: disable=invalid-name
   """
   parser = _argument_parser.IntegerParser(lower_bound, upper_bound)
   serializer = _argument_parser.ArgumentSerializer()
-  return DEFINE_multi(
+  ret = DEFINE_multi(
       parser,
       serializer,
       name,
@@ -1348,6 +1371,8 @@ def DEFINE_multi_integer(  # pylint: disable=invalid-name
       required=True if required else False,
       **args,
   )
+  _register_multi_bounds_validator_if_needed(parser, name, flag_values=flag_values)
+  return ret
 
 
 @overload
@@ -1429,7 +1454,7 @@ def DEFINE_multi_float(  # pylint: disable=invalid-name
   """
   parser = _argument_parser.FloatParser(lower_bound, upper_bound)
   serializer = _argument_parser.ArgumentSerializer()
-  return DEFINE_multi(
+  ret = DEFINE_multi(
       parser,
       serializer,
       name,
@@ -1439,6 +1464,8 @@ def DEFINE_multi_float(  # pylint: disable=invalid-name
       required=True if required else False,
       **args,
   )
+  _register_multi_bounds_validator_if_needed(parser, name, flag_values=flag_values)
+  return ret
 
 
 @overload
