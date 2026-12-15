@@ -146,10 +146,12 @@ class NumericParser(ArgumentParser[_N]):
 
   def is_outside_bounds(self, val: _N) -> bool:
     """Returns whether the value is outside the bounds or not."""
+    # Written as `not val >= bound` rather than `val < bound`, so that a NaN,
+    # for which every comparison is False, is outside of any bounds.
     return (
-        (self.lower_bound is not None and val < self.lower_bound)
+        (self.lower_bound is not None and not val >= self.lower_bound)
         or
-        (self.upper_bound is not None and val > self.upper_bound)
+        (self.upper_bound is not None and not val <= self.upper_bound)
     )
 
   def parse(self, argument: str | _N) -> _N:

@@ -17,6 +17,7 @@ Most of the argument parsers are covered in the flags_test.py.
 """
 
 import enum
+import math
 from typing import Any
 
 from absl.flags import _argument_parser
@@ -73,7 +74,7 @@ class BooleanParserTest(parameterized.TestCase):
       self.parser.parse(value)
 
 
-class FloatParserTest(absltest.TestCase):
+class FloatParserTest(parameterized.TestCase):
 
   def setUp(self):
     super().setUp()
@@ -85,6 +86,24 @@ class FloatParserTest(absltest.TestCase):
   def test_parse_wrong_type(self):
     with self.assertRaises(TypeError):
       self.parser.parse(False)
+
+  def test_parse_nan_without_bounds(self):
+    self.assertTrue(math.isnan(self.parser.parse('nan')))
+
+  @parameterized.named_parameters(
+      ('lower_bound', {'lower_bound': 0.0}),
+      ('upper_bound', {'upper_bound': 1.0}),
+      ('both_bounds', {'lower_bound': 0.0, 'upper_bound': 1.0}),
+  )
+  def test_parse_nan_with_bounds(self, bounds: dict[str, float]):
+    parser = _argument_parser.FloatParser(**bounds)
+    with self.assertRaises(ValueError):
+      parser.parse('nan')
+
+  def test_parse_inside_bounds(self):
+    parser = _argument_parser.FloatParser(lower_bound=0.0, upper_bound=1.0)
+    self.assertEqual(0.0, parser.parse('0'))
+    self.assertEqual(1.0, parser.parse('1'))
 
 
 class IntegerParserTest(parameterized.TestCase):
