@@ -1558,6 +1558,7 @@ class TestCase(unittest.TestCase):
   def assertContainsInOrder(self, strings, target, msg=None):
     """Asserts that the strings provided are found in the target in order.
 
+    Matches may overlap, but nonempty matches must start at distinct positions.
     This may be useful for checking HTML output.
 
     Args:
@@ -1572,7 +1573,8 @@ class TestCase(unittest.TestCase):
     current_index = 0
     last_string = None
     for string in strings:
-      index = target.find(str(string), current_index)
+      needle = str(string)
+      index = target.find(needle, current_index)
       if index == -1 and current_index == 0:
         self.fail(f'Did not find {string!r} in {target!r}', msg)
       elif index == -1:
@@ -1581,7 +1583,7 @@ class TestCase(unittest.TestCase):
             msg,
         )
       last_string = string
-      current_index = index
+      current_index = index + 1 if needle else index
 
   def assertContainsSubsequence(self, container, subsequence, msg=None):
     """Asserts that "container" contains "subsequence" as a subsequence.
