@@ -122,10 +122,14 @@ py_test(
     name = "tests/absltest_randomization_test",
     size = "medium",
     srcs = ["tests/absltest_randomization_test.py"],
-    data = [":tests/absltest_randomization_testcase"],
+    data = [
+        ":tests/absltest_randomization_multiclass_testcase",
+        ":tests/absltest_randomization_testcase",
+    ],
     deps = [
         ":_bazelize_command",
         ":absltest",
+        ":flagsaver",
         ":parameterized",
         ":tests/absltest_env",
         "//absl/flags",
@@ -136,6 +140,15 @@ py_binary(
     name = "tests/absltest_randomization_testcase",
     testonly = 1,
     srcs = ["tests/absltest_randomization_testcase.py"],
+    deps = [
+        ":absltest",
+    ],
+)
+
+py_binary(
+    name = "tests/absltest_randomization_multiclass_testcase",
+    testonly = 1,
+    srcs = ["tests/absltest_randomization_multiclass_testcase.py"],
     deps = [
         ":absltest",
     ],
