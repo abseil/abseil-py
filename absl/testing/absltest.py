@@ -2657,6 +2657,7 @@ class TestLoader(unittest.TestLoader):
 
   _randomize_ordering_seed: int | None
   _random: random.Random | None
+  _logged_randomization_seed: bool
 
   def __init__(self, *args, **kwds):
     super().__init__(*args, **kwds)
@@ -2667,14 +2668,12 @@ class TestLoader(unittest.TestLoader):
     else:
       self._randomize_ordering_seed = None
       self._random = None
+    self._logged_randomization_seed = False
 
-  def getTestCaseNames(self, testCaseClass):  # pylint:disable=invalid-name
-    """Validates and returns a (possibly randomized) list of test case names."""
-    for name in dir(testCaseClass):
-      if _is_suspicious_attribute(testCaseClass, name):
-        raise TypeError(TestLoader._ERROR_MSG % name)
-    names = list(super().getTestCaseNames(testCaseClass))
-    if self._randomize_ordering_seed is not None and self._random is not None:
+  def _log_randomization_seed(self) -> None:
+    if self._randomize_ordering_seed is not None and not getattr(
+        self, '_logged_randomization_seed', False
+    ):
       logging.info(
           'Randomizing test order with seed: %d', self._randomize_ordering_seed
       )
@@ -2683,8 +2682,128 @@ class TestLoader(unittest.TestLoader):
           '--test_randomize_ordering_seed=%d',
           self._randomize_ordering_seed,
       )
+      self._logged_randomization_seed = True
+
+  def _single_testcase_class(
+      self,
+      item: unittest.TestCase | unittest.TestSuite,
+  ) -> type[unittest.TestCase] | None:
+    """Returns the TestCase class if item only directly holds one class."""
+    if isinstance(item, unittest.TestCase):
+      return type(item)
+    if type(item) in (unittest.TestSuite, self.suiteClass):
+      subtests = getattr(item, '_tests', None)
+      if not isinstance(subtests, list) or not subtests:
+        return None
+      first = subtests[0]
+      if not isinstance(first, unittest.TestCase):
+        return None
+      first_type = type(first)
+      if all(type(t) is first_type for t in subtests):
+        return first_type
+    return None
+
+  def _shuffle_suite(self, suite: unittest.TestSuite) -> unittest.TestSuite:
+    """Shuffles test suites while preserving module and class boundaries."""
+    if self._randomize_ordering_seed is None or self._random is None:
+      return suite
+
+    tests = getattr(suite, '_tests', None)
+    if not isinstance(tests, list) or len(tests) <= 1:
+      return suite
+
+    # Group bare TestCase instances and single-class suites first by module
+    # (so setUpModule/tearDownModule run once per module) and then by class
+    # (so setUpClass/tearDownClass run once per class even when load_tests
+    # returns a flat TestSuite or loadTestsFromNames receives method names).
+    top_level_groups: list[
+        list[list[unittest.TestCase | unittest.TestSuite]]
+    ] = []
+    module_groups: dict[
+        str, list[list[unittest.TestCase | unittest.TestSuite]]
+    ] = {}
+    class_groups: dict[
+        type[unittest.TestCase], list[unittest.TestCase | unittest.TestSuite]
+    ] = {}
+    for item in tests:
+      single_class = self._single_testcase_class(item)
+      if single_class is not None:
+        module_name = single_class.__module__
+        mod_group = module_groups.get(module_name)
+        if mod_group is None:
+          mod_group = []
+          module_groups[module_name] = mod_group
+          top_level_groups.append(mod_group)
+        class_group = class_groups.get(single_class)
+        if class_group is None:
+          class_group = []
+          class_groups[single_class] = class_group
+          mod_group.append(class_group)
+        class_group.append(item)
+      else:
+        top_level_groups.append([[item]])
+
+    has_multi_class_module = any(len(mg) > 1 for mg in top_level_groups)
+    has_split_class_group = any(
+        len(cg) > 1 for mg in top_level_groups for cg in mg
+    )
+    if (
+        len(top_level_groups) <= 1
+        and not has_multi_class_module
+        and not has_split_class_group
+    ):
+      return suite
+
+    self._log_randomization_seed()
+    if len(top_level_groups) > 1:
+      self._random.shuffle(top_level_groups)
+
+    new_tests: list[unittest.TestCase | unittest.TestSuite] = []
+    for mod_group in top_level_groups:
+      if len(mod_group) > 1:
+        self._random.shuffle(mod_group)
+      for class_group in mod_group:
+        if len(class_group) == 1:
+          new_tests.append(class_group[0])
+        else:
+          cases: list[unittest.TestCase] = []
+          for entry in class_group:
+            if isinstance(entry, unittest.TestSuite):
+              cases.extend(t for t in entry if isinstance(t, unittest.TestCase))
+            else:
+              cases.append(entry)
+          self._random.shuffle(cases)
+          new_tests.append(self.suiteClass(cases))
+    tests[:] = new_tests
+    return suite
+
+  def getTestCaseNames(self, testCaseClass):  # pylint:disable=invalid-name
+    """Validates and returns a (possibly randomized) list of test case names."""
+    for name in dir(testCaseClass):
+      if _is_suspicious_attribute(testCaseClass, name):
+        raise TypeError(TestLoader._ERROR_MSG % name)
+    names = list(super().getTestCaseNames(testCaseClass))
+    if self._randomize_ordering_seed is not None and self._random is not None:
+      self._log_randomization_seed()
       self._random.shuffle(names)
     return names
+
+  def loadTestsFromModule(self, module, *args, pattern=None, **kws):  # pylint:disable=invalid-name
+    """Loads and optionally shuffles test suites from a module."""
+    suite = super().loadTestsFromModule(module, *args, pattern=pattern, **kws)
+    return self._shuffle_suite(suite)
+
+  def loadTestsFromNames(self, names, module=None):  # pylint:disable=invalid-name
+    """Loads and optionally shuffles test suites from name specifiers."""
+    suite = super().loadTestsFromNames(names, module=module)
+    return self._shuffle_suite(suite)
+
+  def discover(self, start_dir, pattern='test*.py', top_level_dir=None):
+    """Discovers and optionally shuffles test suites."""
+    suite = super().discover(
+        start_dir, pattern=pattern, top_level_dir=top_level_dir
+    )
+    return self._shuffle_suite(suite)
 
   def shardTestCaseNames(
       self,

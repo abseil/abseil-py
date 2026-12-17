@@ -40,7 +40,9 @@ class TestFilteringTest(absltest.TestCase):
     super().setUp()
     self._test_name = 'absl/testing/tests/absltest_filtering_test_helper'
 
-  def _run_filtered(self, test_filter, use_env_variable, use_app_run):
+  def _run_filtered(
+      self, test_filter, use_env_variable, use_app_run, extra_env=None
+  ):
     """Runs the py_test binary in a subprocess.
 
     Args:
@@ -49,11 +51,14 @@ class TestFilteringTest(absltest.TestCase):
         True, otherwise pass as command line arguments.
       use_app_run: bool, whether the test helper should call
         `absltest.main(argv=)` inside `app.run`.
+      extra_env: optional dict of additional environment variables to set.
 
     Returns:
       (stdout, exit_code) tuple of (string, int).
     """
     env = absltest_env.inherited_env()
+    if extra_env is not None:
+      env.update(extra_env)
     env['USE_APP_RUN'] = '1' if use_app_run else '0'
     additional_args = []
     if test_filter is not None:
@@ -166,6 +171,32 @@ class TestFilteringTest(absltest.TestCase):
     self.assertIn('Ran 2 tests', out)
     self.assertIn('parameterized named 1', out)
     self.assertIn('parameterized named 2', out)
+
+  def test_filtering_with_randomization(self, use_env_variable, use_app_run):
+    observed_orders = set()
+    for seed in ('1', '3', '7', '17'):
+      outs = []
+      for _ in range(2):
+        stdout, exit_code = self._run_filtered(
+            'testA',
+            use_env_variable,
+            use_app_run,
+            extra_env={'TEST_RANDOMIZE_ORDERING_SEED': seed},
+        )
+        self.assertEqual(0, exit_code, msg=stdout)
+        lines = [l for l in stdout.splitlines() if l.startswith('class ')]
+        self.assertCountEqual(['class A test A', 'class B test A'], lines)
+        outs.append(tuple(lines))
+      self.assertEqual(outs[0], outs[1])
+      observed_orders.add(outs[0])
+
+    self.assertEqual(
+        {
+            ('class A test A', 'class B test A'),
+            ('class B test A', 'class A test A'),
+        },
+        observed_orders,
+    )
 
 
 if __name__ == '__main__':

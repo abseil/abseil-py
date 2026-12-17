@@ -181,6 +181,47 @@ class TestShardingTest(parameterized.TestCase):
     self.assertEqual(set(first_tests), set(second_tests))
     self.assertNotEqual(first_tests, second_tests)
 
+  @parameterized.parameters(2, 3)
+  def test_sharding_with_randomization_partitions_all_shards(
+      self, total_shards
+  ):
+    def run_all_shards(seed):
+      shard_runs = []
+      combined = []
+      for shard_index in range(total_shards):
+        out, _ = self._run_sharded(
+            total_shards,
+            shard_index,
+            additional_env={'TEST_RANDOMIZE_ORDERING_SEED': seed},
+        )
+        methods = [x for x in out.splitlines() if x.startswith('class')]
+        shard_runs.append(methods)
+        combined.extend(methods)
+      self.assertLen(combined, NUM_TEST_METHODS)
+      self.assertLen(set(combined), NUM_TEST_METHODS)
+      return shard_runs
+
+    baseline_runs = run_all_shards('0')
+    baseline_sets = [set(shard) for shard in baseline_runs]
+
+    # Shard membership must match the unrandomized baseline across seeds, while
+    # class order varies across seeds and repeats are deterministic.
+    seen_class_orders = set()
+    for seed in ('1', '3', '7', '17'):
+      shard_runs = run_all_shards(seed)
+      if seed == '1':
+        self.assertEqual(shard_runs, run_all_shards(seed))
+      self.assertEqual(baseline_sets, [set(shard) for shard in shard_runs])
+      for shard in shard_runs:
+        classes: list[str] = []
+        for method in shard:
+          cls_name = method.split()[1]
+          if not classes or classes[-1] != cls_name:
+            classes.append(cls_name)
+        if len(classes) > 1:
+          seen_class_orders.add(tuple(classes))
+    self.assertGreater(len(seen_class_orders), 1)
+
   @parameterized.named_parameters(
       ('total_1_index_0', 1, 0, None),
       ('total_2_index_0', 2, 0, None),
