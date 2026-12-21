@@ -27,6 +27,7 @@ import tempfile
 import textwrap
 from typing import Any
 import unittest
+from unittest import mock
 
 from absl.testing import _bazelize_command
 from absl.testing import absltest
@@ -2927,6 +2928,57 @@ class TempFileTest(BaseTestCase):
         'TempFileHelperTest/test_subtest_success/child1',
     }
     self.run_tempfile_helper('OFF', expected)
+
+
+class GetDefaultTestTmpdirOssTest(absltest.TestCase):
+
+  def setUp(self):
+    super().setUp()
+    self.root = self.create_tempdir().full_path
+    self.enter_context(mock.patch.object(tempfile, 'tempdir', self.root))
+    self.enter_context(mock.patch.dict(os.environ, {}, clear=False))
+    os.environ.pop('TEST_TMPDIR', None)
+    self.enter_context(
+        mock.patch.object(absltest, '_default_test_tmpdir', None, create=True)
+    )
+
+  def test_creates_tempdir_when_env_unset(self):
+    tmpdir = absltest.get_default_test_tmpdir()
+
+    self.assertTrue(os.path.isdir(tmpdir))
+    self.assertEqual(os.path.dirname(tmpdir), self.root)
+    self.assertStartsWith(os.path.basename(tmpdir), 'absl_testing_')
+    if os.name != 'nt':
+      st = os.stat(tmpdir)
+      self.assertEqual(stat.S_IMODE(st.st_mode) & 0o777, 0o700)
+      self.assertEqual(st.st_uid, os.getuid())
+
+  def test_caches_tempdir_across_calls(self):
+    with mock.patch.object(
+        tempfile, 'mkdtemp', wraps=tempfile.mkdtemp
+    ) as mock_mkdtemp:
+      first = absltest.get_default_test_tmpdir()
+      second = absltest.get_default_test_tmpdir()
+
+    self.assertEqual(first, second)
+    mock_mkdtemp.assert_called_once_with(prefix='absl_testing_')
+
+  def test_creates_distinct_tempdir_when_cache_cleared(self):
+    first = absltest.get_default_test_tmpdir()
+    setattr(absltest, '_default_test_tmpdir', None)
+    second = absltest.get_default_test_tmpdir()
+
+    self.assertNotEqual(first, second)
+    self.assertTrue(os.path.isdir(second))
+
+  def test_uses_test_tmpdir_env_var(self):
+    custom_dir = os.path.join(self.root, 'custom')
+    os.environ['TEST_TMPDIR'] = custom_dir
+    with mock.patch.object(tempfile, 'mkdtemp') as mock_mkdtemp:
+      tmpdir = absltest.get_default_test_tmpdir()
+
+    self.assertEqual(tmpdir, custom_dir)
+    mock_mkdtemp.assert_not_called()
 
 
 class SkipClassTest(absltest.TestCase):

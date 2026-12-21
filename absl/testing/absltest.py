@@ -134,11 +134,20 @@ def get_default_test_srcdir() -> str:
   return os.environ.get('TEST_SRCDIR', '')
 
 
+_default_test_tmpdir: str | None = None
+
+
 def get_default_test_tmpdir() -> str:
   """Returns default test temp dir."""
   tmpdir = os.environ.get('TEST_TMPDIR', '')
   if not tmpdir:
-    tmpdir = os.path.join(tempfile.gettempdir(), 'absl_testing')
+    # Create and cache a unique temp dir per process.
+    global _default_test_tmpdir
+    if _default_test_tmpdir is None:
+      _default_test_tmpdir = tempfile.mkdtemp(
+          prefix='absl_testing_',
+      )
+    tmpdir = _default_test_tmpdir
 
   return tmpdir
 
