@@ -108,9 +108,17 @@ class FlagValues:
 
   __dict__: dict[str, Any]
 
-  def __init__(self):
+  def __init__(self, *, flagfile_encoding: str | None = None) -> None:
+    """Initializes a flag registry.
+
+    Args:
+      flagfile_encoding: Encoding for reading and appending flagfiles.
+        If None, use Python's default text encoding.
+    """
     # Since everything in this class is so heavily overloaded, the only
     # way of defining and using fields is to access __dict__ directly.
+    self.__dict__['__flagfile_encoding'] = flagfile_encoding
+
 
     # Dictionary: flag name (string) -> Flag object.
     self.__dict__['__flags'] = {}
@@ -1180,7 +1188,7 @@ class FlagValues:
     line_list = []  # All line from flagfile.
     flag_line_list = []  # Subset of lines w/o comments, blanks, flagfile= tags.
     try:
-      file_obj = open(filename)
+      file_obj = open(filename, encoding=self.__dict__['__flagfile_encoding'])
     except OSError as e_msg:
       raise _exceptions.CantOpenFlagFileError(
           f'ERROR:: Unable to open flagfile: {e_msg}'
@@ -1335,7 +1343,8 @@ class FlagValues:
     Args:
       filename: str, name of the file.
     """
-    with open(filename, 'a') as out_file:
+    encoding = self.__dict__['__flagfile_encoding']
+    with open(filename, 'a', encoding=encoding) as out_file:
       out_file.write(self.flags_into_string())
 
   def write_help_in_xml_format(self, outfile: TextIO | None = None) -> None:
