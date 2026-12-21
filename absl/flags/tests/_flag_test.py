@@ -136,6 +136,13 @@ class Fruit(enum.Enum):
   ORANGE = 2
 
 
+class Color(enum.Flag):
+  BLACK = 0
+  RED = 1
+  GREEN = 2
+  YELLOW = RED | GREEN
+
+
 class EmptyEnum(enum.Enum):
   pass
 
@@ -256,6 +263,14 @@ class MultiEnumClassFlagTest(parameterized.TestCase):
     )
     assert f.value is not None
     self.assertListEqual([Fruit.APPLE], f.value)
+
+  @parameterized.named_parameters(
+      ('Zero', Color.BLACK),
+      ('Composite', Color.YELLOW),
+  )
+  def test_keeps_iterable_enum_default_as_one_member(self, default: Color):
+    f = _flag.MultiEnumClassFlag('color', default, 'A color flag.', Color)
+    self.assertEqual([default], f.value)
 
   def test_accepts_list_of_literal_default(self):
     f = _flag.MultiEnumClassFlag(

@@ -562,6 +562,12 @@ class MultiEnumClassFlag(MultiFlag[_ET]):
         '    repeat this option to specify a list of values'
     )
 
+  def _parse(self, arguments: str | _ET | Iterable[_ET]) -> list[_ET]:
+    # A single enum.Flag member is itself iterable on Python 3.11 and later.
+    if isinstance(arguments, self.parser.enum_class):
+      arguments = [arguments]
+    return super()._parse(arguments)
+
   def _extra_xml_dom_elements(
       self, doc: minidom.Document
   ) -> list[minidom.Element]:
