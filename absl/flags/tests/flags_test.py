@@ -404,6 +404,18 @@ class FlagsUnitTest(absltest.TestCase):
 
   maxDiff = None  # type: ignore[assignment]
 
+  def test_multi_flag_appends_when_overwrite_is_disabled(self):
+    fv = flags.FlagValues()
+    tags = flags.DEFINE_multi_string(
+        'tag', ['default'], 'Tags', flag_values=fv, allow_overwrite=False
+    )
+
+    fv(['prog', '--tag=one', '--tag=two'])
+    self.assertEqual(tags.value, ['one', 'two'])
+
+    fv(['prog', '--tag=three'])
+    self.assertEqual(tags.value, ['one', 'two', 'three'])
+
   def test_flags(self):
     """Test normal usage with no (expected) errors."""
     # Define flags

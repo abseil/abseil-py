@@ -56,8 +56,9 @@ class Flag(Generic[_T]):
     allow_hide_cpp: use the Python flag despite having a C++ flag with the same
       name (ignore the C++ flag)
     using_default_value: the flag value has not been set by user
-    allow_overwrite: the flag may be parsed more than once without raising an
-      error, the last set value will be used
+    allow_overwrite: If true, parsing the flag more than once keeps the last
+      value. If false, the second occurrence raises an error. This setting
+      has no effect on :class:`MultiFlag`.
     allow_using_method_names: whether this flag can be defined even if it has a
       name that conflicts with a FlagValues method.
     validators: list of the flag validators.
@@ -441,13 +442,18 @@ class EnumClassFlag(Flag[_ET]):
 
 
 class MultiFlag(Generic[_T], Flag[list[_T]]):
-  """A flag that can appear multiple time on the command-line.
+  """A flag that can appear multiple times on the command line.
 
   The value of such a flag is a list that contains the individual values
   from all the appearances of that flag on the command-line.
 
   See the __doc__ for Flag for most behavior of this class.  Only
   differences in behavior are described here:
+
+    * The first occurrence replaces the default. Later occurrences append
+      values, even across calls to the same ``FlagValues`` instance. For
+      example, ``--tag=one --tag=two`` yields ``['one', 'two']`` even with
+      ``allow_overwrite=False``.
 
     * The default value may be either a single value or an iterable of values.
       A single value is transformed into a single-item list of that value.
