@@ -145,8 +145,30 @@ def main(argv):
   absltest.main()
 
 
+def _run_plain_unittest_temp_helpers():
+  class PlainUnittestTempHelpersTest(absltest.TestCase):
+
+    def test_temp_helpers(self):
+      self.assertFalse(flags.FLAGS.is_parsed())
+      directory = self.create_tempdir()
+      temporary_file = self.create_tempfile(content='payload')
+      self.assertTrue(os.path.isdir(directory.full_path))
+      self.assertEqual(temporary_file.read_text(), 'payload')
+      self.assertFalse(flags.FLAGS.is_parsed())
+      with self.assertRaises(flags.UnparsedFlagAccessError):
+        _ = _TEST_ID.value
+
+  suite = unittest.defaultTestLoader.loadTestsFromTestCase(
+      PlainUnittestTempHelpersTest
+  )
+  if not unittest.TextTestRunner().run(suite).wasSuccessful():
+    raise SystemExit(1)
+
+
 if __name__ == '__main__':
-  if os.environ.get('ABSLTEST_TEST_HELPER_USE_APP_RUN'):
+  if os.environ.get('ABSLTEST_TEST_HELPER_USE_PLAIN_UNITTEST'):
+    _run_plain_unittest_temp_helpers()
+  elif os.environ.get('ABSLTEST_TEST_HELPER_USE_APP_RUN'):
     app.run(main)
   else:
     absltest.main()
