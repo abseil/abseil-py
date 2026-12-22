@@ -2887,6 +2887,69 @@ class TempFileTest(BaseTestCase):
     self.assert_dir_exists(td1)
     self.assert_dir_exists(td2)
 
+  def test_create_tempfile_rejects_external_existing_file(self):
+    with tempfile.TemporaryDirectory() as external_dir:
+      external_file = os.path.join(external_dir, 'existing.txt')
+      with open(external_file, 'w') as fp:
+        fp.write('existing content')
+
+      with self.assertRaises(ValueError):
+        self.create_tempfile(external_file)
+
+      with open(external_file, 'r') as fp:
+        self.assertEqual('existing content', fp.read())
+
+  def test_create_tempdir_rejects_external_existing_dir(self):
+    with tempfile.TemporaryDirectory() as external_dir:
+      external_file = os.path.join(external_dir, 'existing.txt')
+      with open(external_file, 'w') as fp:
+        fp.write('existing content')
+
+      with self.assertRaises(ValueError):
+        self.create_tempdir(external_dir)
+
+      self.assertTrue(os.path.exists(external_file))
+
+  @parameterized.parameters(
+      '/abs/path',
+      '../escape',
+      'sub/../../escape',
+      '.',
+      './',
+      'sub/..',
+  )
+  def test_temp_paths_reject_invalid_relative_paths(self, bad_path):
+    td = self.create_tempdir('container')
+    with self.assertRaises(ValueError):
+      self.create_tempfile(bad_path)
+    with self.assertRaises(ValueError):
+      self.create_tempdir(bad_path)
+    with self.assertRaises(ValueError):
+      td.create_file(bad_path)
+    with self.assertRaises(ValueError):
+      td.mkdir(bad_path)
+
+  def test_temp_paths_reject_windows_specific_paths(self):
+    if os.name != 'nt':
+      self.skipTest('Windows-specific path test')
+    td = self.create_tempdir('container')
+    for bad_path in ('\\rooted\\path', 'C:\\abs\\path', 'C:drive_rel'):
+      with self.subTest(bad_path=bad_path):
+        with self.assertRaises(ValueError):
+          self.create_tempfile(bad_path)
+        with self.assertRaises(ValueError):
+          self.create_tempdir(bad_path)
+        with self.assertRaises(ValueError):
+          td.create_file(bad_path)
+        with self.assertRaises(ValueError):
+          td.mkdir(bad_path)
+
+  def test_dot_slash_relative_path_allowed(self):
+    tf = self.create_tempfile('./sub/file.txt', content='ok')
+    self.assert_file_exists(tf, 'ok')
+    td = self.create_tempdir('./dir')
+    self.assert_dir_exists(td)
+
   def test_tempfile_cleanup_success(self):
     expected = {
         'TempFileHelperTest',

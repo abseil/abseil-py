@@ -311,6 +311,9 @@ class _TempDir:
 
     Returns:
       A _TempFile representing the created file.
+
+    Raises:
+      ValueError: If file_path is not a relative path inside the directory.
     """
     tf, _ = _TempFile._create(  # pylint: disable=protected-access
         self._path,
@@ -331,9 +334,12 @@ class _TempDir:
 
     Returns:
       A _TempDir representing the created directory.
+
+    Raises:
+      ValueError: If dir_path is not a relative path inside the directory.
     """
     if dir_path:
-      path = os.path.join(self._path, dir_path)
+      path, _ = _resolve_relative_temp_path(self._path, dir_path)
     else:
       path = tempfile.mkdtemp(dir=self._path)
 
@@ -368,8 +374,7 @@ class _TempFile:
   ) -> tuple['_TempFile', str]:
     """Module-private: create a tempfile instance."""
     if file_path:
-      cleanup_path = os.path.join(base_path, _get_first_part(file_path))
-      path = os.path.join(base_path, file_path)
+      path, cleanup_path = _resolve_relative_temp_path(base_path, file_path)
       os.makedirs(os.path.dirname(path), exist_ok=True)
       # The file may already exist, in which case, ensure it's writable so that
       # it can be truncated.
@@ -654,12 +659,15 @@ class TestCase(unittest.TestCase):
     Returns:
       A _TempDir representing the created directory; see _TempDir class docs
       for usage.
+
+    Raises:
+      ValueError: If name is not a relative path inside the test temp
+        directory.
     """
     test_path = self._get_tempdir_path_test()
 
     if name:
-      path = os.path.join(test_path, name)
-      cleanup_path = os.path.join(test_path, _get_first_part(name))
+      path, cleanup_path = _resolve_relative_temp_path(test_path, name)
     else:
       os.makedirs(test_path, exist_ok=True)
       path = tempfile.mkdtemp(dir=test_path)
@@ -723,6 +731,10 @@ class TestCase(unittest.TestCase):
     Returns:
       A _TempFile representing the created file; see _TempFile class docs for
       usage.
+
+    Raises:
+      ValueError: If file_path is not a relative path inside the test temp
+        directory.
     """
     test_path = self._get_tempdir_path_test()
     tf, cleanup_path = _TempFile._create(  # pylint: disable=protected-access
@@ -3083,3 +3095,51 @@ def _rmtree_ignore_errors(path: str) -> None:
 def _get_first_part(path: str) -> str:
   parts = path.split(os.sep, 1)
   return parts[0]
+
+
+def _resolve_relative_temp_path(
+    base_path: str, relative_path: str
+) -> tuple[str, str]:
+  """Resolves a relative temp path inside base_path.
+
+  Args:
+    base_path: The base temporary directory path.
+    relative_path: A non-empty relative path inside base_path.
+
+  Returns:
+    A tuple of ``(full_path, cleanup_path)``, where ``full_path`` is the
+    resolved path inside ``base_path`` and ``cleanup_path`` is the top-level
+    entry under ``base_path``.
+
+  Raises:
+    ValueError: If ``relative_path`` is absolute, has a drive prefix, or escapes
+      ``base_path``.
+  """
+  if (
+      os.path.isabs(relative_path)
+      or os.path.splitdrive(relative_path)[0]
+      or relative_path.startswith(os.sep)
+      or (os.altsep and relative_path.startswith(os.altsep))
+  ):
+    raise ValueError(
+        f'Temporary path {relative_path!r} must be a relative path.'
+    )
+
+  real_base = os.path.realpath(base_path)
+  real_path = os.path.realpath(os.path.join(real_base, relative_path))
+  try:
+    common = os.path.commonpath([real_base, real_path])
+  except ValueError as e:
+    raise ValueError(
+        f'Temporary path {relative_path!r} escapes {base_path!r}.'
+    ) from e
+  if common != real_base or real_path == real_base:
+    raise ValueError(
+        f'Temporary path {relative_path!r} must stay within {base_path!r}.'
+    )
+
+  norm_rel = os.path.relpath(real_path, real_base)
+  return (
+      os.path.join(base_path, norm_rel),
+      os.path.join(base_path, _get_first_part(norm_rel)),
+  )
