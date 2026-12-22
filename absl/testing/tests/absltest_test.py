@@ -2780,6 +2780,19 @@ class TempFileTest(BaseTestCase):
     }
     self.assertEqual(expected_paths, actual, output)
 
+  def test_temp_helpers_without_absl_flag_parsing(self):
+    tmpdir = self.create_tempdir()
+    self.run_helper(
+        None,
+        [],
+        {
+            'ABSLTEST_TEST_HELPER_USE_PLAIN_UNITTEST': '1',
+            'TEST_TMPDIR': tmpdir.full_path,
+        },
+        expect_success=True,
+    )
+
+
   def test_create_file_pre_existing_readonly(self):
     first = self.create_tempfile('foo', content='first')
     os.chmod(first.full_path, 0o444)
