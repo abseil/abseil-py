@@ -772,8 +772,10 @@ class TestCase(unittest.TestCase):
 
   @classmethod
   def _get_tempdir_path_cls(cls) -> str:
+    # unittest runners need not parse absl flags. The temporary root
+    # has an initialized default, and may be overridden programmatically.
     return os.path.join(
-        TEST_TMPDIR.value, cls.__qualname__.replace('__main__.', '')
+        FLAGS[TEST_TMPDIR.name].value, cls.__qualname__.replace('__main__.', '')
     )
 
   def _get_tempdir_path_test(self) -> str:
