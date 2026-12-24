@@ -279,10 +279,11 @@ class IntegerParser(NumericParser[int]):
         return argument
       case str():
         base = 10
-        if len(argument) > 2 and argument[0] == '0':
-          if argument[1] == 'o':
+        digits = argument[1:] if argument[:1] in ('+', '-') else argument
+        if len(digits) > 2 and digits[0] == '0':
+          if digits[1] == 'o':
             base = 8
-          elif argument[1] == 'x':
+          elif digits[1] == 'x':
             base = 16
         return int(argument, base)
       case _:
