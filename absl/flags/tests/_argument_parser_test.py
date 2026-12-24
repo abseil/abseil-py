@@ -214,6 +214,16 @@ class EnumClassParserTest(parameterized.TestCase):
     self.assertEqual(value, parser.parse(expected))
 
 
+class SignedIntegerParserTest(parameterized.TestCase):
+
+  @parameterized.parameters(
+      ('-0x10', -16), ('+0x10', 16), ('-0o10', -8), ('-010', -10), ('-10', -10)
+  )
+  def test_signed_integers(self, argument, expected):
+    parser = _argument_parser.IntegerParser()
+    self.assertEqual(parser.parse(argument), expected)
+
+
 class SerializerTest(parameterized.TestCase):
 
   def test_csv_serializer(self):
