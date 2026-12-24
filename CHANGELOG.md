@@ -14,6 +14,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com).
 
 *   (flags) Make flags defined with `flags.DEFINE_alias` follow the aliased
     flag when it is deleted and defined again under the same name.
+*   (flags) Reject `nan` as the value of a numeric flag that has a lower or
+    upper bound, instead of accepting it because every comparison with `nan` is
+    false.
 
 ## 2.5.1 (2026-10-09)
 
