@@ -1672,6 +1672,43 @@ def DEFINE_multi_enum_class(  # pylint: disable=invalid-name
   return result
 
 
+def _get_alias_target(
+    alias: _flag.Flag,
+    flag_values: _flagvalues.FlagValues,
+    target_name: str,
+    original_flag: _flag.Flag,
+) -> _flag.Flag:
+  """Returns the flag that an alias of target_name should use.
+
+  Args:
+    alias: the alias flag.
+    flag_values: the FlagValues instance the alias is registered with.
+    target_name: the full name of the aliased flag.
+    original_flag: the flag that was registered as target_name when the alias
+      was defined.
+
+  Returns:
+    The flag currently registered as target_name, or original_flag when the
+    alias cannot follow that flag.
+  """
+  # A deep copy of an alias still refers to the FlagValues it was copied from,
+  # so it must not follow flags that are registered there later.
+  if getattr(alias, '_is_deep_copy', False):
+    return original_flag
+  if target_name not in flag_values:
+    # The target was deleted. The alias is still registered, so it keeps using
+    # original_flag instead of failing on every access.
+    return original_flag
+  current_flag = flag_values[target_name]
+  # An alias that was registered under target_name later can refer back to this
+  # alias, directly or through other aliases. Following it would never end.
+  if current_flag is not original_flag and getattr(
+      current_flag, '_is_flag_alias', False
+  ):
+    return original_flag
+  return current_flag
+
+
 def DEFINE_alias(  # pylint: disable=invalid-name
     name: str,
     original_name: str,
@@ -1679,6 +1716,10 @@ def DEFINE_alias(  # pylint: disable=invalid-name
     module_name: str | None = None,
 ) -> _flagvalues.FlagHolder[Any]:
   """Defines an alias flag for an existing one.
+
+  The alias reads, writes and parses the flag that is registered under the
+  original flag's name at the time of each access. It therefore keeps working
+  when the original flag is deleted and defined again under the same name.
 
   Args:
     name: str, the flag name.
@@ -1698,13 +1739,33 @@ def DEFINE_alias(  # pylint: disable=invalid-name
   if original_name not in flag_values:
     raise _exceptions.UnrecognizedFlagError(original_name)
   flag = flag_values[original_name]
+  # original_name may be a short name, which is not registered again when the
+  # flag is redefined, so the target is always looked up by its full name.
+  target_name = flag.name
 
   class _FlagAlias(_flag.Flag):
     """Overrides Flag class so alias value is copy of original flag value."""
 
+    _is_flag_alias = True
+
+    def __deepcopy__(self, memo):
+      result = super().__deepcopy__(memo)
+      result.__dict__['_is_deep_copy'] = True
+      return result
+
     def parse(self, argument):
-      flag.parse(argument)
+      _get_alias_target(self, flag_values, target_name, flag).parse(argument)
       self.present += 1
+
+    def _parse(self, argument):
+      target = _get_alias_target(self, flag_values, target_name, flag)
+      return target._parse(argument)  # pylint: disable=protected-access
+
+    def unparse(self):
+      target = _get_alias_target(self, flag_values, target_name, flag)
+      target.value = target.default
+      self.using_default_value = True
+      self.present = 0
 
     def _parse_from_default(self, value):
       # The value was already parsed by the aliased flag, so there is no
@@ -1716,11 +1777,13 @@ def DEFINE_alias(  # pylint: disable=invalid-name
 
     @property
     def value(self):
-      return flag.value
+      # Keep `flag` as a variable captured by this getter: existing callers
+      # inspect its closure to find the flag the alias was defined for.
+      return _get_alias_target(self, flag_values, target_name, flag).value
 
     @value.setter
     def value(self, value):
-      flag.value = value
+      _get_alias_target(self, flag_values, target_name, flag).value = value
 
   help_msg = f'Alias for --{flag.name}.'
   # If alias_name has been used, flags.DuplicatedFlag will be raised.

@@ -12,6 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com).
 
 ### Fixed
 
+*   (flags) Make flags defined with `flags.DEFINE_alias` follow the aliased
+    flag when it is deleted and defined again under the same name.
+
 ## 2.5.1 (2026-10-09)
 
 ### Added
