@@ -8,14 +8,10 @@ permissions:
   contents: read
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: pypi
-      url: https://pypi.org/p/absl-py
-    permissions:
-      contents: read
-      id-token: write
+    outputs:
+      pkg_ver: ${{ steps.pkg_version.outputs.pkg_ver }}
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,6 +38,34 @@ jobs:
         test -f "dist/absl_py-${PKG_VER}.tar.gz"
         echo "pkg_ver=${PKG_VER}" >> "$GITHUB_OUTPUT"
 
+    - name: Upload distributions
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: dist
+        path: dist/
+        if-no-files-found: error
+        overwrite: true
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/absl-py
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Download distributions
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: dist
+        path: dist
+
     - name: Authenticate to Google Cloud (OSS Exit Gate)
       id: auth
       uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
@@ -53,7 +77,7 @@ jobs:
 
     - name: Clean up previous staging attempt for this version (if any)
       env:
-        PKG_VER: ${{ steps.pkg_version.outputs.pkg_ver }}
+        PKG_VER: ${{ needs.build.outputs.pkg_ver }}
       run: |
         set -euo pipefail
         if gcloud artifacts versions describe "${PKG_VER}" \
@@ -79,7 +103,7 @@ jobs:
 
     - name: Upload OSS Exit Gate manifest
       env:
-        PKG_VER: ${{ steps.pkg_version.outputs.pkg_ver }}
+        PKG_VER: ${{ needs.build.outputs.pkg_ver }}
         RUN_ID: ${{ github.run_id }}
         RUN_ATTEMPT: ${{ github.run_attempt }}
       run: |
