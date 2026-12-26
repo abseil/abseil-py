@@ -1457,6 +1457,17 @@ test case
     )
     self.assertRaises(AssertionError, self.assertContainsInOrder, ['dog'], '')
 
+  def test_assert_contains_in_order_requires_distinct_matches(self):
+    self.assertContainsInOrder(['fox', 'fox'], 'fox fox')
+    self.assertContainsInOrder(['aba', 'aba'], 'ababa')
+    self.assertContainsInOrder(['', 'fox'], 'fox')
+    with self.assertRaisesRegex(
+        AssertionError, "Did not find 'fox' after 'fox'"
+    ):
+      self.assertContainsInOrder(['fox', 'fox'], 'fox')
+    with self.assertRaises(AssertionError):
+      self.assertContainsInOrder(['fox', 'fo'], 'a fox')
+
   def test_assert_contains_subsequence_for_numbers(self):
     self.assertContainsSubsequence([1, 2, 3], [1])
     self.assertContainsSubsequence([1, 2, 3], [1, 2])
