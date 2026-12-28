@@ -682,8 +682,19 @@ class FlagValues:
     if flag_entry is None:
       self._set_unknown_flag(name, value)
       return
+    old_default_unparsed = flag_entry.default_unparsed
+    old_default = flag_entry.default
+    old_default_as_str = flag_entry.default_as_str
+    old_value = flag_entry.value
     flag_entry._set_default(value)  # pylint: disable=protected-access
-    self._assert_validators(flag_entry.validators)
+    try:
+      self._assert_validators(flag_entry.validators)
+    except:
+      flag_entry.default_unparsed = old_default_unparsed
+      flag_entry.default = old_default
+      flag_entry.default_as_str = old_default_as_str
+      flag_entry.value = old_value
+      raise
 
   def __contains__(self, name: str) -> bool:
     """Returns True if name is a value (flag) in the dict."""

@@ -287,6 +287,28 @@ class FlagValuesTest(absltest.TestCase):
     fv.set_default('changelist', 2)
     self.assertEqual(2, fv.changelist)
 
+  def test_set_default_restores_state_on_validation_or_parse_error(self):
+    fv = _flagvalues.FlagValues()
+    _defines.DEFINE_integer('positive', 10, 'help', flag_values=fv)
+    _validators.register_validator(
+        'positive', lambda v: v > 0, message='must be > 0', flag_values=fv
+    )
+    fv(['prog'])
+
+    with self.assertRaises(_exceptions.IllegalFlagValueError):
+      fv.set_default('positive', -5)
+    self.assertEqual(fv.positive, 10)
+    self.assertEqual(fv['positive'].default, 10)
+    self.assertEqual(fv['positive'].default_unparsed, 10)
+    self.assertEqual(fv['positive'].default_as_str, "'10'")
+    fv.validate_all_flags()
+
+    with self.assertRaises(_exceptions.IllegalFlagValueError):
+      fv.set_default('positive', 'not_an_int')
+    self.assertEqual(fv.positive, 10)
+    self.assertEqual(fv['positive'].default, 10)
+    self.assertEqual(fv['positive'].default_unparsed, 10)
+
   def test_default_gnu_getopt_value(self):
     self.assertTrue(_flagvalues.FlagValues().is_gnu_getopt())
 

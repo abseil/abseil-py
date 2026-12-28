@@ -240,11 +240,12 @@ class Flag(Generic[_T]):
 
   def _set_default(self, value: _T | None | str) -> None:
     """Changes the default value (and current value too) for this Flag."""
-    self.default_unparsed = value
     if value is None:
-      self.default = None
+      parsed_default = None
     else:
-      self.default = self._parse_from_default(value)
+      parsed_default = self._parse_from_default(value)
+    self.default_unparsed = value
+    self.default = parsed_default
     self.default_as_str = self._get_parsed_value_as_string(self.default)
     if self.using_default_value:
       self.value = self.default
